@@ -802,6 +802,23 @@ document.addEventListener('DOMContentLoaded', () => {
       github: null,
       note: 'Private repository. Architecture overview shown for engineering review.',
     },
+    bermo: {
+      title: 'Bermo Library Management System',
+      tags: ['Full Stack', 'Django', 'Live App'],
+      description:
+        'Production library operations platform built with Django 5.2, PostgreSQL on Neon, WhiteNoise, and private Vercel Blob storage across separate student and owner portals.',
+      tech: ['Python', 'Django 5.2', 'PostgreSQL', 'Neon', 'Vercel Blob', 'WhiteNoise', 'WSGI'],
+      features: [
+        'Role separated authentication across student self service portals and owner management workflows',
+        'Atomic seat allocation, overlap validation, and manual installment billing tied to study plans',
+        'Private Vercel Blob storage for student photos and Aadhaar documents proxied through Django authorization checks',
+        'Production deployment on Vercel with WhiteNoise static delivery and automated Neon Postgres migrations',
+      ],
+      github: null,
+      demo: 'https://library-management-system-two-sable.vercel.app',
+      demoLabel: 'Open Live App',
+      note: 'Private repository. Live application and architecture summary available.',
+    },
     employee: {
       title: 'Employee Directory',
       tags: ['Full Stack', 'REST API'],
