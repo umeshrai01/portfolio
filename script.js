@@ -51,11 +51,14 @@ document.addEventListener('DOMContentLoaded', () => {
   /** Clamp */
   const clamp = (val, min, max) => Math.min(Math.max(val, min), max);
 
-  // Register GSAP plugins
-  gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
+  const hasGsap = typeof gsap !== 'undefined';
+  const hasScrollTrigger = typeof ScrollTrigger !== 'undefined';
 
-  // Default GSAP settings for premium feel
-  gsap.defaults({ ease: 'power3.out', duration: 0.8 });
+  // Register GSAP plugins when available
+  if (hasGsap && hasScrollTrigger) {
+    gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
+    gsap.defaults({ ease: 'power3.out', duration: 0.8 });
+  }
 
   // Store mouse position globally
   const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -86,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.style.overflow = 'hidden';
 
     return new Promise((resolve) => {
-      if (prefersReducedMotion) {
+      if (prefersReducedMotion || !hasGsap) {
         loader.remove();
         document.body.style.overflow = '';
         resolve();
@@ -154,7 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------------------------
 
   const initCursor = () => {
-    if (isTouchDevice) return;
+    if (isTouchDevice || !hasGsap) return;
 
     const dot = $('#cursor-dot');
     const ring = $('#cursor-ring');
@@ -239,12 +242,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Scrolled state (opaque background) ---
     if (nav) {
-      ScrollTrigger.create({
-        trigger: document.body,
-        start: '100px top',
-        onEnter: () => nav.classList.add('scrolled'),
-        onLeaveBack: () => nav.classList.remove('scrolled'),
-      });
+      if (hasScrollTrigger) {
+        ScrollTrigger.create({
+          trigger: document.body,
+          start: '100px top',
+          onEnter: () => nav.classList.add('scrolled'),
+          onLeaveBack: () => nav.classList.remove('scrolled'),
+        });
+      } else {
+        window.addEventListener(
+          'scroll',
+          throttle(() => {
+            nav.classList.toggle('scrolled', window.scrollY > 100);
+          }, 50)
+        );
+      }
     }
 
     // --- Mobile menu toggle ---
@@ -258,14 +270,6 @@ document.addEventListener('DOMContentLoaded', () => {
         toggle.classList.add('active');
         toggle.setAttribute('aria-expanded', 'true');
         document.body.style.overflow = 'hidden';
-
-        // Animate links in
-        const links = $$('.nav-link', mobileNav);
-        gsap.fromTo(
-          links,
-          { opacity: 0, x: -30 },
-          { opacity: 1, x: 0, duration: 0.4, stagger: 0.07, ease: 'power3.out', delay: 0.15 }
-        );
       };
 
       const closeMobile = () => {
@@ -281,8 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mobileOpen ? closeMobile() : openMobile();
       });
 
-      // Close mobile nav on link click
-      $$('.nav-link', mobileNav).forEach((link) => {
+      $$('.mobile-nav-link', mobileNav).forEach((link) => {
         link.addEventListener('click', closeMobile);
       });
     }
@@ -299,16 +302,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const navHeight = nav ? nav.offsetHeight : 0;
 
-        gsap.to(window, {
-          scrollTo: { y: target, offsetY: navHeight + 20 },
-          duration: 1,
-          ease: 'power3.inOut',
-        });
+        if (hasGsap && !prefersReducedMotion) {
+          gsap.to(window, {
+            scrollTo: { y: target, offsetY: navHeight + 20 },
+            duration: 1,
+            ease: 'power3.inOut',
+          });
+        } else {
+          target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+        }
       });
     });
 
     // --- Active link tracking ---
-    if (sections.length && navLinks.length) {
+    if (sections.length && navLinks.length && hasScrollTrigger) {
       sections.forEach((section) => {
         ScrollTrigger.create({
           trigger: section,
@@ -335,6 +342,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------------------------
 
   const initHero = () => {
+    const statNumbers = $$('.hero-stats .stat-number, .hero-stats [data-target]');
+
+    if (!hasGsap || prefersReducedMotion) {
+      animateCounters(statNumbers);
+      return;
+    }
+
     const heroTl = gsap.timeline({ delay: 0.2 });
 
     // --- Title words staggered reveal ---
@@ -387,7 +401,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Stats counter ---
-    const statNumbers = $$('.hero-stats .stat-number, .hero-stats [data-target]');
     if (statNumbers.length) {
       heroTl.add(() => animateCounters(statNumbers), '-=0.2');
     }
@@ -402,16 +415,16 @@ document.addEventListener('DOMContentLoaded', () => {
         '+=0.2'
       );
 
-      // Fade out scroll indicator on scroll
-      ScrollTrigger.create({
-        trigger: scrollInd,
-        start: 'top 85%',
-        end: 'top 20%',
-        onLeave: () => gsap.to(scrollInd, { opacity: 0, duration: 0.3 }),
-        onEnterBack: () => gsap.to(scrollInd, { opacity: 1, duration: 0.3 }),
-      });
+      if (hasScrollTrigger) {
+        ScrollTrigger.create({
+          trigger: scrollInd,
+          start: 'top 85%',
+          end: 'top 20%',
+          onLeave: () => gsap.to(scrollInd, { opacity: 0, duration: 0.3 }),
+          onEnterBack: () => gsap.to(scrollInd, { opacity: 1, duration: 0.3 }),
+        });
+      }
 
-      // Gentle bounce animation
       gsap.to(scrollInd, {
         y: 8,
         duration: 1.2,
@@ -427,71 +440,52 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------------------------
 
   const initTypingEffect = () => {
-    const el = $('.hero-typing');
-    if (!el) return;
+    const textEl = $('#typing-text');
+    if (!textEl) return;
 
     const strings = [
-      'AI-powered applications',
-      'production ML systems',
-      'intelligent chatbots',
-      'data-driven insights',
-      'GenAI solutions',
+      'full stack TypeScript apps',
+      'Redis queues and pub/sub systems',
+      'Next.js and Turborepo monorepos',
+      'LangGraph and LLM workflows',
+      'machine learning pipelines',
     ];
+
+    if (prefersReducedMotion) {
+      textEl.textContent = strings[0];
+      return;
+    }
 
     let stringIndex = 0;
     let charIndex = 0;
     let isDeleting = false;
-
-    // Ensure a blinking cursor via CSS (we add a span)
-    let cursorSpan = el.querySelector('.typing-cursor');
-    if (!cursorSpan) {
-      cursorSpan = document.createElement('span');
-      cursorSpan.className = 'typing-cursor';
-      cursorSpan.textContent = '|';
-      cursorSpan.style.cssText =
-        'animation: blink-cursor 0.7s step-end infinite; font-weight: 200; margin-left: 2px;';
-      el.parentNode.insertBefore(cursorSpan, el.nextSibling);
-
-      // Inject keyframes if not already present
-      if (!$('#typing-cursor-style')) {
-        const style = document.createElement('style');
-        style.id = 'typing-cursor-style';
-        style.textContent = `@keyframes blink-cursor{0%,100%{opacity:1}50%{opacity:0}}`;
-        document.head.appendChild(style);
-      }
-    }
 
     const type = () => {
       const current = strings[stringIndex];
 
       if (isDeleting) {
         charIndex--;
-        el.textContent = current.substring(0, charIndex);
+        textEl.textContent = current.substring(0, charIndex);
       } else {
         charIndex++;
-        el.textContent = current.substring(0, charIndex);
+        textEl.textContent = current.substring(0, charIndex);
       }
 
-      let delay = isDeleting ? 40 : 80;
+      let delay = isDeleting ? 40 : 75;
 
-      // Finished typing
       if (!isDeleting && charIndex === current.length) {
-        delay = 2000; // Pause before deleting
+        delay = 1800;
         isDeleting = true;
-      }
-
-      // Finished deleting
-      if (isDeleting && charIndex === 0) {
+      } else if (isDeleting && charIndex === 0) {
         isDeleting = false;
         stringIndex = (stringIndex + 1) % strings.length;
-        delay = 400; // Short pause before next string
+        delay = 350;
       }
 
       setTimeout(type, delay);
     };
 
-    // Start after hero animation
-    setTimeout(type, 1500);
+    setTimeout(type, 800);
   };
 
   // ---------------------------------------------------------------------------
@@ -499,7 +493,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------------------------
 
   const initMagneticButtons = () => {
-    if (isTouchDevice || prefersReducedMotion) return;
+    if (isTouchDevice || prefersReducedMotion || !hasGsap) return;
 
     const magnetics = $$('.magnetic');
     const MAX_MOVE = 12; // px
@@ -537,18 +531,23 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------------------------
 
   const initSectionReveals = () => {
-    if (prefersReducedMotion) return;
+    if (prefersReducedMotion || !hasGsap || !hasScrollTrigger) {
+      $$('.reveal-text, .reveal-element').forEach((el) => el.classList.add('revealed'));
+      return;
+    }
 
     // --- Reveal text (clip from bottom) ---
     $$('.reveal-text').forEach((el) => {
       gsap.fromTo(
         el,
-        { clipPath: 'inset(100% 0% 0% 0%)', y: 30 },
+        { clipPath: 'inset(100% 0% 0% 0%)', y: 30, opacity: 0 },
         {
           clipPath: 'inset(0% 0% 0% 0%)',
           y: 0,
+          opacity: 1,
           duration: 0.9,
           ease: 'power4.out',
+          clearProps: 'clipPath,transform',
           scrollTrigger: {
             trigger: el,
             start: 'top 88%',
@@ -620,6 +619,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------------------------
 
   const initAbout = () => {
+    if (!hasGsap || !hasScrollTrigger || prefersReducedMotion) return;
     // --- Image parallax ---
     const imageCard = $('.about-image-card');
     if (imageCard) {
@@ -632,32 +632,6 @@ document.addEventListener('DOMContentLoaded', () => {
           end: 'bottom top',
           scrub: 1,
         },
-      });
-    }
-
-    // --- Floating cards ---
-    const float1 = $('.float-card-1');
-    const float2 = $('.float-card-2');
-
-    if (float1) {
-      gsap.to(float1, {
-        y: -10,
-        x: 5,
-        duration: 2.5,
-        ease: 'sine.inOut',
-        yoyo: true,
-        repeat: -1,
-      });
-    }
-    if (float2) {
-      gsap.to(float2, {
-        y: 10,
-        x: -5,
-        duration: 3,
-        ease: 'sine.inOut',
-        yoyo: true,
-        repeat: -1,
-        delay: 0.5,
       });
     }
 
@@ -733,6 +707,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const initSkills = () => {
     const categories = $$('.skill-category');
+    if (!hasGsap || !hasScrollTrigger || prefersReducedMotion) return;
 
     // --- Staggered reveal ---
     if (categories.length) {
@@ -812,85 +787,120 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /** Project data for modal */
   const projectData = {
-    ipl: {
-      title: 'IPL Winning Prediction',
+    canvas: {
+      title: 'Collaborative Drawing Monorepo',
+      tags: ['Monorepo', 'Full Stack', 'WebSockets'],
       description:
-        'Machine learning model to predict IPL match outcomes using historical data, team performance metrics, and player statistics. Uses ensemble methods including Random Forest, XGBoost, and neural networks for probability estimation.',
-      tech: ['Python', 'Scikit-Learn', 'Pandas', 'Streamlit', 'NumPy'],
+        'Turborepo TypeScript monorepo separating the Next.js frontend, Express authentication and room REST service, WebSocket real time server, and shared Prisma PostgreSQL database packages.',
+      tech: ['Next.js', 'Turborepo', 'pnpm Workspaces', 'Express', 'WebSockets', 'Prisma', 'PostgreSQL', 'Zod'],
       features: [
-        'Match outcome prediction with probability scores',
-        'Historical data analysis of 15+ IPL seasons',
-        'Team and player performance feature engineering',
-        'Interactive Streamlit dashboard for predictions',
+        'Shared @repo/common Zod validation schemas and @repo/backend-common JWT config across services',
+        'Express HTTP backend on port 3001 handling signup, signin, room creation, and chat history lookups',
+        'WebSocket server on port 8080 authenticating clients via JWT and broadcasting join, leave, and room events',
+        'PostgreSQL schema managed through Prisma with User, Room, and Chat models',
       ],
-      github: 'https://github.com/umeshrai01',
+      github: null,
+      note: 'Private repository. Architecture overview shown for engineering review.',
     },
-    sales: {
-      title: 'Sales Forecasting',
+    employee: {
+      title: 'Employee Directory',
+      tags: ['Full Stack', 'REST API'],
       description:
-        'End-to-end time series forecasting pipeline for predicting sales and demand patterns. Combines ARIMA, Prophet, and gradient boosting models with automated feature engineering.',
-      tech: ['Python', 'Prophet', 'XGBoost', 'Power BI', 'Pandas'],
+        'CRUD application for managing employee records with a Django REST Framework backend and a React plus Material UI frontend.',
+      tech: ['React', 'Material UI', 'Axios', 'Vite', 'Django REST Framework', 'SQLite'],
       features: [
-        'Multi-model ensemble forecasting',
-        'Automated feature extraction from time series',
-        'Power BI dashboard for business stakeholders',
-        'Seasonality and trend decomposition',
+        'RESTful endpoints exposed through Django REST Framework ModelViewSet and DefaultRouter',
+        'Automatic age computation from date of birth inside the Django Employee model',
+        'Material UI table views and dialog workflows for creating, updating, and deleting records',
+        'Django Admin integration for administrative inspection',
       ],
-      github: 'https://github.com/umeshrai01',
+      github: 'https://github.com/umeshrai01/Employee-directory',
     },
     appbuilder: {
       title: 'AI App Builder',
+      tags: ['AI Agents', 'LangGraph'],
       description:
-        'An AI-powered platform that generates full-stack web applications from natural language descriptions. Uses LLMs for code generation and understanding user intent.',
-      tech: ['React', 'Node.js', 'OpenAI API', 'FastAPI', 'MongoDB'],
+        'Multi agent code generator orchestrated with LangGraph and Groq that translates a prompt into structured HTML, CSS, and JavaScript files.',
+      tech: ['Python', 'LangGraph', 'LangChain Core', 'Groq', 'Pydantic'],
       features: [
-        'Natural language to code generation',
-        'Full-stack app scaffolding',
-        'AI-powered code review and optimization',
-        'Template library with 50+ components',
+        'Planner node generating structured Plan output for tech stack, features, and target files',
+        'Architect node decomposing the plan into ordered ImplementationTask steps with dependencies',
+        'Coder ReAct agent writing files through path checked file tools inside generated_project/',
+        'Strict Pydantic schema validation across every graph transition',
       ],
-      github: 'https://github.com/umeshrai01',
+      github: 'https://github.com/umeshrai01/ai-app-builder',
     },
-    studentszone: {
-      title: 'Students Zone',
+    tripper: {
+      title: 'Smart Travel Planner',
+      tags: ['LangGraph', 'Tool Calling'],
       description:
-        'Comprehensive educational platform with AI-powered tutoring, course management, and interactive learning modules designed for modern students.',
-      tech: ['React', 'Node.js', 'MongoDB', 'AI Integration', 'Express'],
+        'Stateful travel itinerary planner combining Gemini 2.5 Pro, Tavily web search tools, OpenWeatherMap real time weather checks, and Streamlit.',
+      tech: ['Python', 'LangGraph', 'Gemini 2.5 Pro', 'Tavily Search', 'OpenWeatherMap', 'Streamlit', 'Pydantic'],
       features: [
-        'AI-powered personalized tutoring',
-        'Course management and progress tracking',
-        'Interactive quizzes and assessments',
-        'Collaborative study groups',
+        'Conditional tool routing between attraction, restaurant, and transport search nodes',
+        'Live weather lookup node informing packing and activity recommendations',
+        'Finalizer chain producing validated Pydantic JSON for structured day by day rendering',
+        'Included API connectivity test script for Gemini, Tavily, and OpenWeatherMap keys',
       ],
-      github: 'https://github.com/umeshrai01',
+      github: 'https://github.com/umeshrai01/tripper',
     },
-    sentiment: {
-      title: 'Sentiment Analysis Engine',
+    neul: {
+      title: 'GitHub Activity Analyzer',
+      tags: ['Local LLM', 'Time Series'],
       description:
-        'Deep learning-based sentiment classification system using LSTM and CNN architectures with attention mechanisms for high-accuracy text analysis.',
-      tech: ['Python', 'TensorFlow', 'Keras', 'NLP', 'NLTK'],
+        'Analytics dashboard and notebook exploring GitHub commit history with KMeans clustering, 14 day Prophet forecasting, and local Llama 3.2 inference through Ollama.',
+      tech: ['Python', 'Ollama', 'Llama 3.2', 'Prophet', 'Scikit Learn', 'Streamlit', 'Pandas'],
       features: [
-        'Multi-class sentiment classification',
-        'Custom word embeddings and attention layers',
-        'Real-time inference API',
-        'Confusion matrix and ROC analysis',
+        'KMeans clustering on commit hour and message length to classify coding session patterns',
+        '14 day Prophet forecast estimating short term commit cadence',
+        'Zero external API cost using local Llama 3.2 via Ollama for behavioral and quality reviews',
+        'Five section Streamlit interface backed by exported commit and repository CSV datasets',
       ],
-      github:
-        'https://www.kaggle.com/code/umeshkumarrai123/sentiment-analysis-with-neural-networks/',
+      github: 'https://github.com/umeshrai01/neul_project',
+      demo: 'https://youtu.be/PS68LHQ5WOU',
+      demoLabel: 'Video Demo',
     },
-    houseprice: {
-      title: 'House Price Prediction',
+    ipl: {
+      title: 'IPL Match Win Predictor',
+      tags: ['Machine Learning', 'Live App'],
       description:
-        'Advanced regression model for predicting house sale prices with comprehensive EDA, feature engineering, and model stacking.',
-      tech: ['Python', 'XGBoost', 'LightGBM', 'Scikit-Learn', 'Stacking'],
+        'Interactive Streamlit predictor estimating second innings win probabilities across Indian Premier League matches using historical ball by ball data.',
+      tech: ['Python', 'Scikit Learn', 'Pandas', 'Streamlit'],
       features: [
-        '80+ engineered features from raw data',
-        'Stacked ensemble of 5 base models',
-        'Comprehensive EDA with 30+ visualizations',
-        'Top percentile Kaggle submission',
+        'Computes runs remaining, balls remaining, wickets in hand, CRR, and RRR at inference time',
+        'Trained serialized Scikit Learn pipeline (pipe.pkl) on 2008 to 2024 match and delivery data',
+        'Supports live team, city, target, score, overs, and wicket inputs',
       ],
-      github:
-        'https://www.kaggle.com/code/umeshkumarrai123/house-price-prediction',
+      github: 'https://github.com/umeshrai01/ipl-match-prediction',
+      demo: 'https://umeshrai01-ipl-match-prediction-app-67flje.streamlit.app',
+    },
+    sales: {
+      title: 'Sales Forecasting App',
+      tags: ['Deep Learning', 'Time Series'],
+      description:
+        'Time series demand forecasting web app built with TensorFlow LSTM and GRU models and served through Gradio on Hugging Face Spaces.',
+      tech: ['Python', 'TensorFlow', 'LSTM / GRU', 'Gradio', 'Pandas', 'Matplotlib'],
+      features: [
+        '14 day sliding window iterative forecasting over a configurable 7 to 60 day horizon',
+        'CSV upload pipeline with automatic date and sales column detection',
+        'Outputs both a forecast dataframe and Matplotlib historical vs predicted plot',
+      ],
+      github: 'https://github.com/umeshrai01/sales_forcast',
+      demo: 'https://huggingface.co/spaces/umeshrai01/sales_forcast',
+    },
+    primetrade: {
+      title: 'Trader Behavior vs Bitcoin Sentiment',
+      tags: ['Data Science', 'Quantitative Analysis'],
+      description:
+        'Empirical study of 211,224 Hyperliquid trades across Bitcoin Fear, Neutral, and Greed market regimes paired with statistical testing and classification.',
+      tech: ['Python', 'Pandas', 'NumPy', 'Scikit Learn', 'Matplotlib', 'Seaborn'],
+      features: [
+        'Account and date level aggregation across 2,644 sentiment records and 211,224 trades',
+        'Regime comparison showing higher mean PnL and position sizing during Fear days with similar hit rates',
+        'Two sample t test (p = 0.47) motivating sentiment as a risk filter rather than standalone signal',
+        'Random Forest profitable day classifier achieving 94% accuracy and 0.98 profit recall',
+      ],
+      github: 'https://github.com/umeshrai01/primetrade_project',
     },
   };
 
@@ -902,49 +912,53 @@ document.addEventListener('DOMContentLoaded', () => {
     if (filterBtns.length && projectCards.length) {
       filterBtns.forEach((btn) => {
         btn.addEventListener('click', () => {
-          // Active state
           filterBtns.forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
 
           const category = btn.dataset.category || btn.dataset.filter || btn.textContent.trim().toLowerCase();
 
           projectCards.forEach((card) => {
-            const cardCat = card.dataset.category;
-            const shouldShow = category === 'all' || cardCat === category;
+            const cardCats = (card.dataset.category || '').split(/\s+/);
+            const shouldShow = category === 'all' || cardCats.includes(category);
 
-            if (shouldShow) {
-              gsap.to(card, {
-                scale: 1,
-                opacity: 1,
-                duration: 0.4,
-                ease: 'power2.out',
-                onStart: () => {
-                  card.style.display = '';
-                  card.style.pointerEvents = '';
-                },
-              });
+            if (hasGsap && !prefersReducedMotion) {
+              if (shouldShow) {
+                card.style.display = '';
+                card.style.pointerEvents = '';
+                gsap.to(card, {
+                  scale: 1,
+                  opacity: 1,
+                  duration: 0.35,
+                  ease: 'power2.out',
+                });
+              } else {
+                gsap.to(card, {
+                  scale: 0.92,
+                  opacity: 0,
+                  duration: 0.25,
+                  ease: 'power2.in',
+                  onComplete: () => {
+                    card.style.display = 'none';
+                    card.style.pointerEvents = 'none';
+                  },
+                });
+              }
             } else {
-              gsap.to(card, {
-                scale: 0.9,
-                opacity: 0,
-                duration: 0.3,
-                ease: 'power2.in',
-                onComplete: () => {
-                  card.style.display = 'none';
-                  card.style.pointerEvents = 'none';
-                },
-              });
+              card.style.display = shouldShow ? '' : 'none';
+              card.style.opacity = shouldShow ? '1' : '0';
+              card.style.pointerEvents = shouldShow ? '' : 'none';
             }
           });
 
-          // Refresh ScrollTrigger after DOM layout change
-          setTimeout(() => ScrollTrigger.refresh(), 500);
+          if (hasScrollTrigger) {
+            setTimeout(() => ScrollTrigger.refresh(), 400);
+          }
         });
       });
     }
 
     // --- 3D tilt on project cards ---
-    if (!isTouchDevice && !prefersReducedMotion) {
+    if (!isTouchDevice && !prefersReducedMotion && hasGsap) {
       projectCards.forEach((card) => {
         card.addEventListener('mousemove', (e) => {
           const rect = card.getBoundingClientRect();
@@ -952,8 +966,8 @@ document.addEventListener('DOMContentLoaded', () => {
           const y = (e.clientY - rect.top) / rect.height - 0.5;
 
           gsap.to(card, {
-            rotateY: x * 10,
-            rotateX: -y * 10,
+            rotateY: x * 8,
+            rotateX: -y * 8,
             transformPerspective: 800,
             duration: 0.4,
             ease: 'power2.out',
@@ -972,7 +986,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Stagger reveal on scroll ---
-    if (projectCards.length && !prefersReducedMotion) {
+    if (projectCards.length && !prefersReducedMotion && hasGsap && hasScrollTrigger) {
       gsap.fromTo(
         projectCards,
         { y: 60, opacity: 0 },
@@ -980,7 +994,7 @@ document.addEventListener('DOMContentLoaded', () => {
           y: 0,
           opacity: 1,
           duration: 0.7,
-          stagger: 0.12,
+          stagger: 0.1,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: projectCards[0].parentElement,
@@ -1014,17 +1028,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const backdrop = $('#modal-backdrop');
     const closeBtn = $('#modal-close');
 
-    // Close on backdrop click
     if (backdrop) {
       backdrop.addEventListener('click', closeProjectModal);
     }
 
-    // Close button
     if (closeBtn) {
       closeBtn.addEventListener('click', closeProjectModal);
     }
 
-    // Escape key
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && modal.classList.contains('active')) {
         closeProjectModal();
@@ -1035,60 +1046,129 @@ document.addEventListener('DOMContentLoaded', () => {
   /** Open the project modal with data */
   const openProjectModal = (key) => {
     const modal = $('#project-modal');
-    if (!modal) return;
+    const modalBody = $('#modal-body');
+    if (!modal || !modalBody) return;
 
     const data = projectData[key];
     if (!data) return;
 
-    // Populate content
-    const titleEl = modal.querySelector('.modal-title, #modal-title, h2, h3');
-    const descEl = modal.querySelector('.modal-description, #modal-description, .modal-desc');
-    const techContainer = modal.querySelector('.modal-tech, #modal-tech, .modal-tags');
-    const featuresContainer = modal.querySelector('.modal-features, #modal-features');
-    const githubLink = modal.querySelector('.modal-github, #modal-github, .modal-link');
+    modalBody.innerHTML = '';
 
-    if (titleEl) titleEl.textContent = data.title;
-    if (descEl) descEl.textContent = data.description;
+    const header = document.createElement('div');
+    header.className = 'modal-header';
 
-    if (techContainer) {
-      techContainer.innerHTML = data.tech
-        .map((t) => `<span class="modal-tech-tag">${t}</span>`)
-        .join('');
+    if (Array.isArray(data.tags) && data.tags.length) {
+      const tagsWrap = document.createElement('div');
+      tagsWrap.className = 'modal-tags';
+      data.tags.forEach((tag) => {
+        const span = document.createElement('span');
+        span.className = 'project-tag';
+        span.textContent = tag;
+        tagsWrap.appendChild(span);
+      });
+      header.appendChild(tagsWrap);
     }
 
-    if (featuresContainer) {
-      featuresContainer.innerHTML = data.features
-        .map((f) => `<li>${f}</li>`)
-        .join('');
+    const title = document.createElement('h2');
+    title.id = 'modal-title';
+    title.className = 'modal-title';
+    title.textContent = data.title;
+    header.appendChild(title);
+    modalBody.appendChild(header);
+
+    const desc = document.createElement('p');
+    desc.className = 'modal-description';
+    desc.textContent = data.description;
+    modalBody.appendChild(desc);
+
+    if (Array.isArray(data.features) && data.features.length) {
+      const featSec = document.createElement('div');
+      featSec.className = 'modal-section';
+      const featTitle = document.createElement('h3');
+      featTitle.className = 'modal-section-title';
+      featTitle.textContent = 'Architecture & Highlights';
+      const featList = document.createElement('ul');
+      featList.className = 'modal-features';
+      data.features.forEach((item) => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        featList.appendChild(li);
+      });
+      featSec.appendChild(featTitle);
+      featSec.appendChild(featList);
+      modalBody.appendChild(featSec);
     }
 
-    if (githubLink) {
-      githubLink.href = data.github;
-      githubLink.target = '_blank';
-      githubLink.rel = 'noopener noreferrer';
+    if (Array.isArray(data.tech) && data.tech.length) {
+      const techSec = document.createElement('div');
+      techSec.className = 'modal-section';
+      const techTitle = document.createElement('h3');
+      techTitle.className = 'modal-section-title';
+      techTitle.textContent = 'Tech Stack';
+      const techWrap = document.createElement('div');
+      techWrap.className = 'modal-tech';
+      data.tech.forEach((item) => {
+        const span = document.createElement('span');
+        span.className = 'modal-tech-tag';
+        span.textContent = item;
+        techWrap.appendChild(span);
+      });
+      techSec.appendChild(techTitle);
+      techSec.appendChild(techWrap);
+      modalBody.appendChild(techSec);
     }
 
-    // Show modal
+    const actions = document.createElement('div');
+    actions.className = 'modal-actions';
+
+    if (data.github) {
+      const codeLink = document.createElement('a');
+      codeLink.className = 'project-link';
+      codeLink.href = data.github;
+      codeLink.target = '_blank';
+      codeLink.rel = 'noopener noreferrer';
+      codeLink.textContent = 'View Source on GitHub';
+      actions.appendChild(codeLink);
+    }
+
+    if (data.demo) {
+      const demoLink = document.createElement('a');
+      demoLink.className = 'project-link';
+      demoLink.href = data.demo;
+      demoLink.target = '_blank';
+      demoLink.rel = 'noopener noreferrer';
+      demoLink.textContent = data.demoLabel || 'Open Live Demo';
+      actions.appendChild(demoLink);
+    }
+
+    if (data.note) {
+      const noteEl = document.createElement('span');
+      noteEl.className = 'modal-note';
+      noteEl.textContent = data.note;
+      actions.appendChild(noteEl);
+    }
+
+    if (actions.children.length) {
+      modalBody.appendChild(actions);
+    }
+
     modal.classList.add('active');
     modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
 
-    // GSAP entrance
-    const backdrop = $('#modal-backdrop');
-    const content = modal.querySelector('.modal-content, .modal-body, .modal-inner');
-
-    gsap.fromTo(
-      backdrop,
-      { opacity: 0 },
-      { opacity: 1, duration: 0.3, ease: 'power2.out' }
-    );
-
-    if (content) {
-      gsap.fromTo(
-        content,
-        { scale: 0.9, opacity: 0, y: 40 },
-        { scale: 1, opacity: 1, y: 0, duration: 0.5, ease: 'power3.out', delay: 0.1 }
-      );
+    if (hasGsap && !prefersReducedMotion) {
+      const backdrop = $('#modal-backdrop');
+      const content = modal.querySelector('.modal-content');
+      if (backdrop) {
+        gsap.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power2.out' });
+      }
+      if (content) {
+        gsap.fromTo(
+          content,
+          { scale: 0.92, opacity: 0, y: 30 },
+          { scale: 1, opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }
+        );
+      }
     }
   };
 
@@ -1097,8 +1177,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const modal = $('#project-modal');
     if (!modal) return;
 
+    if (!hasGsap || prefersReducedMotion) {
+      modal.classList.remove('active');
+      modal.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+      return;
+    }
+
     const backdrop = $('#modal-backdrop');
-    const content = modal.querySelector('.modal-content, .modal-body, .modal-inner');
+    const content = modal.querySelector('.modal-content');
 
     const tl = gsap.timeline({
       onComplete: () => {
@@ -1109,10 +1196,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (content) {
-      tl.to(content, { scale: 0.9, opacity: 0, y: 30, duration: 0.3, ease: 'power2.in' });
+      tl.to(content, { scale: 0.92, opacity: 0, y: 20, duration: 0.25, ease: 'power2.in' });
     }
     if (backdrop) {
-      tl.to(backdrop, { opacity: 0, duration: 0.25 }, '-=0.15');
+      tl.to(backdrop, { opacity: 0, duration: 0.2 }, '-=0.1');
     }
   };
 
@@ -1121,6 +1208,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------------------------
 
   const initTimeline = () => {
+    if (!hasGsap || !hasScrollTrigger || prefersReducedMotion) return;
     const items = $$('.timeline-item');
     const line = $('.timeline-line');
 
@@ -1200,13 +1288,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Counter animation on scroll ---
     if (counterEls.length) {
-      ScrollTrigger.create({
-        trigger: counterEls[0].closest('section') || counterEls[0],
-        start: 'top 75%',
-        once: true,
-        onEnter: () => animateCounters(counterEls),
-      });
+      if (hasScrollTrigger && !prefersReducedMotion) {
+        ScrollTrigger.create({
+          trigger: counterEls[0].closest('section') || counterEls[0],
+          start: 'top 75%',
+          once: true,
+          onEnter: () => animateCounters(counterEls),
+        });
+      } else {
+        animateCounters(counterEls);
+      }
     }
+
+    if (!hasGsap || !hasScrollTrigger || prefersReducedMotion) return;
 
     // --- Staggered card reveal ---
     if (cards.length && !prefersReducedMotion) {
@@ -1249,11 +1343,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const suffix = el.dataset.suffix || '';
       const prefix = el.dataset.prefix || '';
+
+      if (!hasGsap || prefersReducedMotion) {
+        el.textContent = prefix + target + suffix;
+        return;
+      }
+
       const obj = { val: 0 };
 
       gsap.to(obj, {
         val: target,
-        duration: 2,
+        duration: 1.6,
         ease: 'power2.out',
         onUpdate: () => {
           el.textContent = prefix + Math.round(obj.val) + suffix;
@@ -1274,58 +1374,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const formGroups = $$('.form-group', form);
     formGroups.forEach((group) => {
       const input = group.querySelector('input, textarea');
-      const label = group.querySelector('label');
-      const formLine = group.querySelector('.form-line');
-
       if (!input) return;
 
-      // Focus / blur handlers for floating label
+      const syncValueState = () => {
+        group.classList.toggle('has-value', Boolean(input.value.trim()));
+      };
+
       input.addEventListener('focus', () => {
         group.classList.add('focused');
-        if (label) {
-          gsap.to(label, {
-            y: -22,
-            scale: 0.8,
-            color: '#6366f1',
-            duration: 0.3,
-            ease: 'power2.out',
-          });
-        }
-        if (formLine) {
-          gsap.to(formLine, {
-            scaleX: 1,
-            backgroundColor: '#6366f1',
-            duration: 0.4,
-            transformOrigin: 'center',
-          });
-        }
       });
 
       input.addEventListener('blur', () => {
         group.classList.remove('focused');
-        if (!input.value.trim()) {
-          if (label) {
-            gsap.to(label, {
-              y: 0,
-              scale: 1,
-              color: '',
-              duration: 0.3,
-            });
-          }
-        }
-        if (formLine) {
-          gsap.to(formLine, {
-            scaleX: input.value.trim() ? 1 : 0,
-            backgroundColor: '',
-            duration: 0.3,
-          });
-        }
+        syncValueState();
       });
 
-      // Handle pre-filled values
-      if (input.value.trim() && label) {
-        gsap.set(label, { y: -22, scale: 0.8 });
-      }
+      input.addEventListener('input', syncValueState);
+      syncValueState();
     });
 
     // --- Form submission ---
@@ -1334,27 +1399,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!validateForm(form)) return;
 
       const submitBtn = form.querySelector('.btn-submit, button[type="submit"]');
-      const loadingState = form.querySelector('.btn-submit-loading');
-      const successState = form.querySelector('.btn-submit-success');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.classList.remove('success');
+        submitBtn.classList.add('loading');
+      }
 
-      // Show loading
-      if (submitBtn) submitBtn.disabled = true;
-      if (loadingState) loadingState.style.display = 'flex';
-      if (successState) successState.style.display = 'none';
-
-      // Simulate async / mailto approach
       setTimeout(() => {
-        if (loadingState) loadingState.style.display = 'none';
-        if (successState) {
-          successState.style.display = 'flex';
-          gsap.fromTo(
-            successState,
-            { scale: 0.5, opacity: 0 },
-            { scale: 1, opacity: 1, duration: 0.4, ease: 'back.out(1.7)' }
-          );
+        if (submitBtn) {
+          submitBtn.classList.remove('loading');
+          submitBtn.classList.add('success');
         }
 
-        // Trigger mailto
         const name = form.querySelector('[name="name"]')?.value || '';
         const email = form.querySelector('[name="email"]')?.value || '';
         const subject = form.querySelector('[name="subject"]')?.value || '';
@@ -1366,24 +1422,17 @@ document.addEventListener('DOMContentLoaded', () => {
           `Name: ${name}\nEmail: ${email}\n\n${message}`
         )}`;
 
-        // Open mail client silently
-        window.open(mailtoLink, '_blank');
+        window.location.href = mailtoLink;
 
-        // Reset after delay
         setTimeout(() => {
           form.reset();
-          if (submitBtn) submitBtn.disabled = false;
-          if (successState) successState.style.display = 'none';
-
-          // Reset floating labels
-          formGroups.forEach((group) => {
-            const label = group.querySelector('label');
-            const formLine = group.querySelector('.form-line');
-            if (label) gsap.to(label, { y: 0, scale: 1, color: '', duration: 0.3 });
-            if (formLine) gsap.to(formLine, { scaleX: 0, duration: 0.3 });
-          });
-        }, 2500);
-      }, 1500);
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('loading', 'success');
+          }
+          formGroups.forEach((group) => group.classList.remove('has-value', 'focused'));
+        }, 2000);
+      }, 600);
     });
   };
 
@@ -1470,26 +1519,29 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Back to top ---
     const backToTop = $('#back-to-top');
     if (backToTop) {
-      // Show/hide based on scroll
-      ScrollTrigger.create({
-        trigger: document.body,
-        start: '500px top',
-        onEnter: () =>
-          gsap.to(backToTop, { opacity: 1, scale: 1, pointerEvents: 'auto', duration: 0.3 }),
-        onLeaveBack: () =>
-          gsap.to(backToTop, { opacity: 0, scale: 0.8, pointerEvents: 'none', duration: 0.3 }),
-      });
-
-      // Initial state: hidden
-      gsap.set(backToTop, { opacity: 0, scale: 0.8, pointerEvents: 'none' });
+      if (hasGsap && hasScrollTrigger) {
+        ScrollTrigger.create({
+          trigger: document.body,
+          start: '500px top',
+          onEnter: () =>
+            gsap.to(backToTop, { opacity: 1, scale: 1, pointerEvents: 'auto', duration: 0.3 }),
+          onLeaveBack: () =>
+            gsap.to(backToTop, { opacity: 0, scale: 0.8, pointerEvents: 'none', duration: 0.3 }),
+        });
+        gsap.set(backToTop, { opacity: 0, scale: 0.8, pointerEvents: 'none' });
+      }
 
       backToTop.addEventListener('click', (e) => {
         e.preventDefault();
-        gsap.to(window, {
-          scrollTo: { y: 0 },
-          duration: 1.2,
-          ease: 'power3.inOut',
-        });
+        if (hasGsap && !prefersReducedMotion) {
+          gsap.to(window, {
+            scrollTo: { y: 0 },
+            duration: 1.2,
+            ease: 'power3.inOut',
+          });
+        } else {
+          window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+        }
       });
     }
   };
@@ -1517,11 +1569,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const nav = $('#main-nav');
       const offset = nav ? nav.offsetHeight + 20 : 20;
 
-      gsap.to(window, {
-        scrollTo: { y: target, offsetY: offset },
-        duration: 1,
-        ease: 'power3.inOut',
-      });
+      if (hasGsap && !prefersReducedMotion) {
+        gsap.to(window, {
+          scrollTo: { y: target, offsetY: offset },
+          duration: 1,
+          ease: 'power3.inOut',
+        });
+      } else {
+        target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+      }
     });
   };
 
@@ -1557,7 +1613,9 @@ document.addEventListener('DOMContentLoaded', () => {
     initTypingEffect();
 
     // Refresh ScrollTrigger after all DOM work
-    ScrollTrigger.refresh();
+    if (hasScrollTrigger) {
+      ScrollTrigger.refresh();
+    }
   };
 
   init();

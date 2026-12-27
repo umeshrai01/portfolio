@@ -4,13 +4,13 @@ Personal portfolio website for Umesh Kumar Rai, deployed on GitHub Pages at http
 
 ## Overview
 
-The site highlights AI, machine learning, data science, and web engineering projects alongside experience, technical skills, and sample Power BI and Tableau dashboards.
+The site highlights full stack, AI, machine learning, and data science engineering projects alongside experience, technical stack, and sample Power BI and Tableau dashboards.
 
 ## Structure
 
-1. `index.html` and `style.css`: Layout, sections, responsive navigation, and project detail modal markup.
+1. `index.html` and `style.css`: Layout, sections, responsive navigation, and project architecture modal markup.
 2. `scene.js`: Three.js particle network and wireframe background with mouse parallax and scroll opacity transitions.
-3. `script.js`: GSAP and ScrollTrigger animations, category filtering, counter animations, and project detail modals.
+3. `script.js`: GSAP and ScrollTrigger animations, multi category filtering, counters, and project detail modals.
 4. `dashboards/`: Power BI and Tableau dashboard exports and workbook files.
 
 ## Running Locally
